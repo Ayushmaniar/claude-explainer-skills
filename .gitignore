@@ -7,3 +7,5 @@ __pycache__/
 **/audio/
 **/check/
 *.mp4
+node_modules/
+package-lock.json

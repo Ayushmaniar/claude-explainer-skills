@@ -12,7 +12,7 @@ handwriting writes itself), and each scene is built up progressively on an empty
 ## Where things are
 - Your work copy: `<absolute path>/work/<group>/` (a full copy of the video project). **Edit only
   `src/s_<group>.rs` in your work copy**, and in it only the functions you were given. Never edit the main
-  project, nor kit.rs / objs.rs / lib.rs / cues.rs / figs.rs. If you need a helper, write a private
+  project, nor kit.rs / objs.rs / lib.rs / cues.rs / figs.rs / math.rs. If you need a helper, write a private
   `fn` inside your own file.
 - `STORYBOARD.md`: the plan for every scene. Read the top part (colours, recurring objects, figures) and your
   scenes' sections. It is a plan, not a contract: improve layouts if needed, but keep the meanings, the colours
@@ -67,8 +67,13 @@ handwriting writes itself), and each scene is built up progressively on an empty
 - Colours have fixed meanings (STORYBOARD.md top).
 - Excalifont lacks some glyphs: the kit draws → ← ↑ ↓ ✓ ✗ ≈ ⋆ itself. Avoid other unusual unicode in
   handwriting: no Greek letters, no "²" "³" "√" "∞" "≠" "≤" "≥" "…" "µ" "±" "Σ" (write "theta", "!=", "<=",
-  "...", "n^2", "sqrt(L)", "sum"). "×" and "÷" are fine. Code, tool calls, hex and formulas go in `mono` /
+  "...", "n^2", "sqrt(L)", "sum"). "×" and "÷" are fine. Code, tool calls and hex go in `mono` /
   `code_panel`. `inspect` flags a font fallback.
+- **Formulas are typeset maths**, never handwriting or mono: use the formulas in `src/math.rs` (from `math.tex`;
+  list: `<NAME: what it is>`) with `math(t, t0, &crate::math::NAME, x, y, size, color, al, tint)` on its word,
+  `math_by(..)` to write `\class{tag}` parts on different words, and `math_part(..)` for a part's box (underline,
+  circle). Maths size ≈ 1.15 × the `hand` size next to it; a `\frac` row needs ~100 px. Need a formula that is
+  not there? Ask the lead (only the lead edits `math.tex`).
 
 ## Build and check loop (bash; Git Bash on Windows)
 ```bash

@@ -771,6 +771,25 @@ pub fn mono<'a>(x: f32, y: f32, size: f32, color: &str, s: &str) -> Svgr<'a> {
         return Svgr::empty();
     }
     let color = color.to_string();
+    // JetBrains Mono turns "<|", "->", "==", "**", "..." etc. into ligature glyphs ("<|endoftext|>" became a
+    // triangle). When two punctuation marks touch, draw each character on its own at the fixed 0.6 em advance.
+    let cs: Vec<char> = s.chars().collect();
+    let punct = |c: char| !c.is_alphanumeric() && !c.is_whitespace();
+    if cs.windows(2).any(|w| punct(w[0]) && punct(w[1])) {
+        let adv = mono_w("M", size);
+        let parts: Vec<Svgr<'a>> = cs
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| !c.is_whitespace())
+            .map(|(i, c)| {
+                let cx = x + i as f32 * adv;
+                let ch = c.to_string();
+                let col = color.clone();
+                fframes::svgr!(<text x={cx} y={y} font-family={MONO} font-size={size} font-weight="400" fill={col}>{ch}</text>)
+            })
+            .collect();
+        return parts.into();
+    }
     fframes::svgr!(<text x={x} y={y} font-family={MONO} font-size={size} font-weight="400" fill={color}>{s}</text>)
 }
 
@@ -1354,4 +1373,149 @@ pub fn icon_clock<'a>(t: f32, t0: f32, cx: f32, cy: f32, s: f32, color: &str) ->
         Stroke::poly(&[(cx, cy - r * 0.6), (cx, cy), (cx + r * 0.45, cy + r * 0.25)]),
     ];
     icon_draw(t, t0, v, color, (s * 0.05).max(2.5))
+}
+
+// ================================================================ LaTeX formulas
+// Formulas are typeset once by MathJax (`node <skill>/scripts/tex2rs.cjs math.tex src/math.rs`) into glyph
+// outlines, so they render as filled paths with no font. Draw them like handwriting: `math(..)` writes a
+// formula left to right on its word, `math_by(..)` writes its \class{..} parts on different words, and
+// `math_part(..)` gives a part's box for underline / circle / arrow / highlight on the word.
+
+pub use crate::math::Formula;
+
+/// Extra outline (px) around every maths glyph, so thin TeX strokes hold up next to the handwriting.
+pub const MATH_BOLD: f32 = 1.1;
+
+/// Width in px of formula `f` at size `size` (px per em; ~1.1x the `hand` size looks equal).
+pub fn math_w(f: &Formula, size: f32) -> f32 {
+    f.w * size
+}
+
+fn math_x0(f: &Formula, x: f32, size: f32, al: Al) -> f32 {
+    match al {
+        Al::Left => x,
+        Al::Mid => x - f.w * size / 2.0,
+        Al::Right => x - f.w * size,
+    }
+}
+
+/// The glyphs `keep(i)` of `f`, static. `x`,`y` = anchor and baseline. Colour per glyph: a colour baked in
+/// with \color, else its \class tag's colour from `tint`, else `color`.
+fn math_glyphs<'a>(f: &Formula, x0: f32, y: f32, size: f32, color: &str, tint: &[(&str, &str)], keep: impl Fn(usize) -> bool) -> Svgr<'a> {
+    let mut v: Vec<Svgr<'a>> = Vec::new();
+    for (i, g) in f.glyphs.iter().enumerate() {
+        if !keep(i) {
+            continue;
+        }
+        let col = if !g.color.is_empty() {
+            g.color
+        } else {
+            tint.iter().find(|(k, _)| *k == g.tag).map(|(_, c)| *c).unwrap_or(color)
+        };
+        let m = g.m;
+        let tr = format!(
+            "matrix({:.5} {:.5} {:.5} {:.5} {:.2} {:.2})",
+            m[0] * size,
+            m[1] * size,
+            m[2] * size,
+            m[3] * size,
+            x0 + m[4] * size,
+            y + m[5] * size
+        );
+        let d = crate::math::D[g.d as usize];
+        // Computer Modern is thin on the dark board: a stroke of MATH_BOLD px in the same colour thickens it
+        // (the stroke width is in glyph units, so divide by the glyph's scale).
+        let sw = MATH_BOLD / (m[0].abs() * size).max(1e-4);
+        let col = col.to_string();
+        v.push(fframes::svgr!(<path d={d} transform={tr} fill={col.clone()} stroke={col} stroke-width={sw} stroke-linejoin="round" />));
+    }
+    v.into()
+}
+
+/// Static formula.
+pub fn math_static<'a>(f: &Formula, x: f32, y: f32, size: f32, color: &str, al: Al, tint: &[(&str, &str)]) -> Svgr<'a> {
+    math_glyphs(f, math_x0(f, x, size, al), y, size, color, tint, |_| true)
+}
+
+/// Formula that writes itself left to right from `t0`, at the speed of `hand` (~750 px/s).
+pub fn math<'a>(t: f32, t0: f32, f: &Formula, x: f32, y: f32, size: f32, color: &str, al: Al, tint: &[(&str, &str)]) -> Svgr<'a> {
+    if t < t0 {
+        return Svgr::empty();
+    }
+    let w = f.w * size;
+    let x0 = math_x0(f, x, size, al);
+    let key = seed_of(&[x, y, size, f.glyphs.len() as f32, t0]);
+    wipe(lin(t, t0, write_dur(w)), x0, w, key, || math_static(f, x, y, size, color, al, tint))
+}
+
+/// When a `math(..)` started at `t0` finishes writing.
+pub fn math_end(t0: f32, f: &Formula, size: f32) -> f32 {
+    t0 + write_dur(f.w * size)
+}
+
+/// Writes the formula part by part: `at` = [(tag, start time)]. A glyph belongs to its \class tag;
+/// untagged glyphs join the part of the nearest tagged glyph on their right (or the last part), so a
+/// `+` or a fraction bar comes with what follows it. Keep operators outside the \class so TeX spaces
+/// them: `adam_m: \class{a}{m \leftarrow \beta_1 m} + \class{b}{(1-\beta_1)\, g}`.
+/// The same tags can be tinted. A tag missing from `at` never appears.
+pub fn math_by<'a>(
+    t: f32,
+    f: &Formula,
+    x: f32,
+    y: f32,
+    size: f32,
+    color: &str,
+    al: Al,
+    tint: &[(&str, &str)],
+    at: &[(&str, f32)],
+) -> Svgr<'a> {
+    if at.is_empty() {
+        return Svgr::empty();
+    }
+    let x0 = math_x0(f, x, size, al);
+    // Part index of every glyph (glyphs are sorted left to right by tex2rs).
+    let mut part = vec![usize::MAX; f.glyphs.len()];
+    let mut cur = at.len() - 1;
+    for (i, g) in f.glyphs.iter().enumerate().rev() {
+        if let Some(k) = at.iter().position(|(tag, _)| !g.tag.is_empty() && *tag == g.tag) {
+            cur = k;
+            part[i] = k;
+        } else if g.tag.is_empty() {
+            part[i] = cur;
+        }
+    }
+    let mut v: Vec<Svgr<'a>> = Vec::new();
+    for (k, (_, t0)) in at.iter().enumerate() {
+        if t < *t0 {
+            continue;
+        }
+        let idx: Vec<usize> = (0..f.glyphs.len()).filter(|&i| part[i] == k).collect();
+        if idx.is_empty() {
+            continue;
+        }
+        let gx0 = idx.iter().map(|&i| f.glyphs[i].b[0]).fold(f32::MAX, f32::min);
+        let gx1 = idx.iter().map(|&i| f.glyphs[i].b[2]).fold(f32::MIN, f32::max);
+        let (px, pw) = (x0 + gx0 * size, (gx1 - gx0) * size);
+        let key = seed_of(&[x, y, size, k as f32, *t0]);
+        let p = lin(t, *t0, write_dur(pw));
+        let tint = tint.to_vec();
+        let color = color.to_string();
+        let part = part.clone();
+        v.push(wipe(p, px, pw, key, move || math_glyphs(f, x0, y, size, &color, &tint, |i| part[i] == k)));
+    }
+    v.into()
+}
+
+/// Canvas box (x, y, w, h) of the glyphs tagged `tag` (\class{tag}{..}), or of the whole formula for "".
+/// Use it to underline, circle, box or point at a part on its word.
+pub fn math_part(f: &Formula, tag: &str, x: f32, y: f32, size: f32, al: Al) -> Option<(f32, f32, f32, f32)> {
+    let x0 = math_x0(f, x, size, al);
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for g in f.glyphs.iter().filter(|g| tag.is_empty() || g.tag == tag) {
+        b[0] = b[0].min(g.b[0]);
+        b[1] = b[1].min(g.b[1]);
+        b[2] = b[2].max(g.b[2]);
+        b[3] = b[3].max(g.b[3]);
+    }
+    (b[0] <= b[2]).then(|| (x0 + b[0] * size, y + b[1] * size, (b[2] - b[0]) * size, (b[3] - b[1]) * size))
 }

@@ -114,9 +114,15 @@ subtitles from those timings.
 - **Name it like the video** (`Video Name.srt` next to `Video Name.mp4`) so players load it
   automatically. In VLC, `--sub-file=` forces a file.
 
+- **Keep them off what the viewer is watching.** Once the video is rendered, run
+  `python -I <skill>/scripts/place_srt.py video.srt video.mp4` (needs ffmpeg and numpy; ~20 s for a
+  17-minute video). It moves each cue whose bottom band is busy or moving during its time span to
+  the top with an `{\an8}` tag, when the top is clearly quieter. `--report` lists the moved cues.
+  VLC, mpv, MPC-HC, Plex and libass burn-in honour the tag; YouTube ignores it and shows the cue at
+  the bottom.
+
 The `whiteboard-explainer` skill's `template/narration/build_vo.py` is a full worked pipeline:
-per-line cache, retakes, silence trimming, pause shaping, word alignment, a cue table and a
-lip-sync envelope.
+per-line cache, retakes, silence trimming, pause shaping, word alignment and a cue table.
 
 ## Gotchas
 
@@ -165,7 +171,7 @@ when the last check below is more than ~6 weeks old.
    anything changed. If the champion changes, replace `eval/champion_*.wav` and update `say.py`, and
    ask before deleting the old model.
 
-**Last checked: 2026-11-02** (web survey plus local VoxCPM2 Q8 and Phonon 31m/Miles trials). Aiden was
-preferred by ear over both. Not yet tried locally: Phonon 40m, OmniVoice, Breeze TTS 2, Drama 3,
-Orpheus, Dia, Sesame CSM, Spark-TTS, IndexTTS-2, VibeVoice, Higgs Audio, Kyutai TTS and
-Fish/OpenAudio. Details are in `references/benchmarks.md`.
+**Last checked: 2026-11-28** (web survey only). Nothing proven better than Aiden. Next to trial locally:
+Ming-3.0-tts-0.5B (MIT, #4 on Artificial Analysis' open-weights arena), then ZONOS3-Mini. Also rebuild
+qwentts.cpp (Nov 2026 speed commits) and re-measure. Earlier: 2026-11-02 local VoxCPM2 Q8 and Phonon 31m
+trials, Aiden preferred by ear. Details are in `references/benchmarks.md`.

@@ -66,6 +66,16 @@ pub fn figure<'a>(t: f32, c: &SceneCues) -> Svgr<'a> {
     v.push(hand(t, t20, 1400.0, 660.0, 72.0, MINT, Al::Left, "1M → 20"));
     v.push(underline(t, t20 + 0.6, 1400.0, 682.0, text_w("1M → 20", 72.0), MINT));
 
+    // b3:"need": the rule as typeset maths (math.tex → src/math.rs), next to a handwritten label;
+    // b3:"just": the log part underlined, using its \class box
+    let (fy, label) = (800.0, "guesses = ");
+    let fx = 1400.0 + text_w(label, 40.0);
+    v.push(hand(t, c.w(3, "need") - LEAD, 1400.0, fy, 40.0, WHITE, Al::Left, label));
+    v.push(math(t, c.w(3, "need") - LEAD + 0.3, &crate::math::WORST_CASE, fx, fy, 46.0, WHITE, Al::Left, &[("lg", YELLOW)]));
+    if let Some((px, py, pw, ph)) = math_part(&crate::math::WORST_CASE, "lg", fx, fy, 46.0, Al::Left) {
+        v.push(underline(t, c.w(3, "just") - 0.05, px, py + ph + 10.0, pw, YELLOW));
+    }
+
     // Camera: push in on the plot while the growth is described (the right-hand column leaves the view),
     // back out as the last line starts.
     let keys = [

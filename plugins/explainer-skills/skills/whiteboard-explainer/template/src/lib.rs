@@ -22,6 +22,7 @@ use fframes::{
 pub mod cues;
 pub mod figs;
 pub mod kit;
+pub mod math;
 pub mod metrics;
 pub mod objs;
 #[allow(dead_code)]

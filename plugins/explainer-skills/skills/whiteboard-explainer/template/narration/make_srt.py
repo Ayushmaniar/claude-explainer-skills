@@ -10,6 +10,9 @@ words, spaced letters, respelled names), so the subtitles map it back:
 Each beat is split into cues of at most two 42-character lines, timed in proportion to their length within the
 beat's spoken span. --review prints every line DISPLAY or OVERRIDE changed, as it will be shown.
 
+After the render, the local-tts skill's scripts/place_srt.py moves cues that would cover busy parts of the frame
+to the top of the screen.
+
 For a long video with many numbers, an alternative is to start from the voice audit's unprompted transcript
 (narration/audit.json, which already writes "21" and "2.1 million") and fix names with regexes; DISPLAY is
 simpler while the script is short.

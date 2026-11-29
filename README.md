@@ -5,8 +5,8 @@ long, narrated, hand-drawn explainer video, with a free voice that runs on your 
 
 | Skill | What it does |
 |---|---|
-| **whiteboard-explainer** | 5-20 minute explainer videos in a hand-drawn whiteboard style. Every label, underline, circle and figure is drawn on the word that names it, slides build up as the narrator speaks, the paper's own figures are annotated on screen, and there are chapter chips, hard multiple-choice quizzes. Built with [fframes](https://github.com/dmtrKovalenko/fframes) (Rust). Ships a starter project in `template/`. |
-| **local-tts** | Human-sounding text-to-speech on your own GPU (or CPU) with no API cost: Qwen3-TTS 1.7B CustomVoice (voice "aiden", 8-bit GGUF) run by [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp). Also writes `.srt` subtitles from the known line timings and has a routine for testing newer TTS models. |
+| **whiteboard-explainer** | 5-20 minute explainer videos in a hand-drawn whiteboard style. Every label, underline, circle and figure is drawn on the word that names it, slides build up as the narrator speaks, the paper's own figures are annotated on screen, and there are chapter chips, typeset LaTeX formulas written on their words, and hard multiple-choice quizzes. Built with [fframes](https://github.com/dmtrKovalenko/fframes) (Rust). Ships a starter project in `template/`. |
+| **local-tts** | Human-sounding text-to-speech on your own GPU (or CPU) with no API cost: Qwen3-TTS 1.7B CustomVoice (voice "aiden", 8-bit GGUF) run by [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp). Also writes `.srt` subtitles from the known line timings, moves each subtitle off the busy part of the rendered frame, and has a routine for testing newer TTS models. |
 
 ## Install
 
@@ -30,7 +30,7 @@ found. A GPU with ~4 GB free VRAM is ideal (it was built on an 8 GB RTX 4070 Lap
 a CPU build works, about 4x slower.
 
 **whiteboard-explainer** needs Rust, the FFmpeg shared libraries, LLVM/libclang, Python 3.10+ with
-`faster-whisper`, and the local-tts skill. See its `SKILL.md` and `template/README.md`. It was
+`faster-whisper`, Node 18+ for formulas, and the local-tts skill. See its `SKILL.md` and `template/README.md`. It was
 developed on Windows 11; the commands are written for Git Bash and should work on Linux/macOS with
 the paths changed.
 

@@ -37,6 +37,10 @@ meanings but keep one hue per meaning.
   Use arrows, `=`, `≈`, `×`, `>`, `<`.
 - Numbers from the paper are **re-written big** (yellow by default, mint for good, red for bad),
   next to the figure they come from. Counters roll up with an ease-out and land on the spoken number.
+- **Formulas are typeset maths**, LaTeX-like, not handwriting: `\frac`, `\sqrt`, Greek letters, real
+  subscripts. They are written on their words, part by part, like any label (`math` / `math_by` in the
+  kit, see SKILL.md "Formulas"). Write a formula in words only when the words are the point
+  (`avg of g`).
 - Caveats, limitations and opinions are **boxed stamps** of 1-3 words: `the catch`, `not
   significant`, `analysis`, `our guess`. Use yellow or orange, tilted 1-2°.
 

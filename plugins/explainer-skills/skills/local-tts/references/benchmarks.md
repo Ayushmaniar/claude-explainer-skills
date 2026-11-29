@@ -96,3 +96,25 @@ passage. Windowed-autocorrelation pitch stats (not comparable to the pYIN table 
 range 16.3 st, VoxCPM2 3.37 / 11.0 st, Phonon 4.01 / 12.2 st.
 
 **Listening decision:** Aiden preferred over both. Champion and settings unchanged.
+
+## 2026-11-28: web survey (window ~2026-10-15 onwards)
+
+No local trial yet; nothing found is proven to beat Aiden. Sources fetched on 2026-11-28.
+
+- **Ming-3.0-tts-0.5B** (inclusionAI, ~2026-10-19 per secondary sources): ~1.5B params stored in bf16
+  (~3 GB safetensors), MIT, US/UK preset voices plus cloning and voice design. Artificial Analysis'
+  open-weights arena: Elo 1179, #4 (Phonon 31m, which Aiden beat by ear, sits at 1107; Qwen3-TTS is
+  not on that board). Seed-TTS-en WER 1.58% vs 1.24% for Qwen3-TTS 1.7B-Base (vendor table). PyTorch
+  only, tested by the vendor on datacenter GPUs: expect PyTorch-level speed, not qwentts.cpp's.
+  **The first candidate for a local trial.** https://huggingface.co/inclusionAI/Ming-3.0-tts-0.5B
+- **ZONOS3-Mini** (Zyphra, 2026-11-09): 800M MoE (~100M active), Apache-2.0 weights, a C++/ggml
+  runtime (CPU/CUDA/Vulkan), 27 voices, up to 10 min per generation. Quality evidence is only Zyphra's
+  own index; Windows CUDA support undocumented. Second choice. https://huggingface.co/Zyphra/ZONOS3-Mini
+- **Reverb-TTS** (Software Mansion, ~Nov 2026): 297M, very low WER, but CC BY-NC 4.0 weights. Skip
+  except as a non-commercial CPU fallback. https://huggingface.co/software-mansion/Reverb-TTS
+- Drama 3 (Elo 1280) and Breeze TTS 2 (1231) still lead the arena; reasons to skip them are unchanged.
+  No new releases found for IndexTTS, VibeVoice, Kyutai, Spark, Orpheus, Dia, Higgs, Kokoro or Chatterbox.
+- **Engine:** qwentts.cpp still has no releases or prebuilt Windows binaries. Nov 16-17 commits fuse
+  the talker's QKV projections (F16 cache for flash attention) and run the codec's causal conv1d as
+  an implicit GEMM: rebuild at or after commit 2edb35f and re-measure speed. No new Qwen3-TTS weights
+  since January.

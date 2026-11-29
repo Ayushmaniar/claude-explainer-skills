@@ -61,6 +61,8 @@ Hook: no chip · Idea: "1 · the idea" · Figure: "2 · bigger lists" · Quiz1: 
   b2:"add": `note`s "+3 +3 +4 +3 +3" between the bars, 0.15 s apart (+4 orange).
 - b3 start - 0.4: camera back out; b3:"million": spotlight on the 1M bar + green ring;
   b3:"twenty": highlighter on its "20" label, "1M → 20" mint 72 at (1400, 660) + underline.
+  b3:"need": "guesses = " white hand 40 at (1400, 800), then the typeset formula `WORST_CASE`
+  (math.tex: ⌊log₂ n⌋ + 1) at 46, its `lg` part tinted yellow; b3:"just": underline under the `lg` part (`math_part`).
 
 ### Quiz1 (s_quiz::quiz1): `mcq`
 Question "the sorted list doubles: 1M → 2M names." / "at most, how many guesses now?"; options "40: twice as

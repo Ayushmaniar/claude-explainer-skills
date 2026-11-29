@@ -34,6 +34,7 @@ numpy, soundfile, librosa, faster-whisper and pillow installed. What is in it:
   (provisional cues and a silent track before the voice exists), `audit_vo.py` / `tts_try.py`
   (pronunciation audit), `make_srt.py` (subtitles with a DISPLAY map, OVERRIDE and `--review`),
   `glitch.py` (final-file check).
+- `math.tex` → `src/math.rs`: the video's formulas, typeset (see "Formulas" below).
 - `tools/`: `prep_figs.py` (writes `src/figs.rs` from `figs/*.png`), `font_metrics.py`, `make_demo_fig.py`, `lowprio.py` (run a job at idle priority).
 - `media/`: the fonts. Only media files may sit at its top level (`include_media_dir!` panics on
   others), so the licence texts live in `media/licenses/`.
@@ -49,6 +50,7 @@ numpy, soundfile, librosa, faster-whisper and pillow installed. What is in it:
   `template/env.sh` reads `FFMPEG_DIR` and `LIBCLANG_PATH`; on Windows also put FFmpeg's `bin` on PATH,
   for both cargo and the built binary (without the DLLs it exits 127 silently when piped).
 - **Python 3.10+** with `faster-whisper` (word alignment, audit) and `numpy`.
+- **Node 18+** for formulas only (`scripts/tex2rs.cjs`; run `npm install --prefix <skill>/scripts` once).
 - The **local-tts** skill (same plugin) for the voice. A GPU helps a lot; everything also runs on a CPU.
 
 ## fframes version and the official skill
@@ -102,11 +104,47 @@ layer stack with a lifting layer, a hand label pinned to it, a paper card drawn 
 - Keep a pinned label clear of every object across the whole camera move (check a still at the
   shot's start and end), and start a 3D shot after a `shrink_aside` has finished, not during it.
 
+## Formulas: typeset them like LaTeX
+
+**Every formula on screen is typeset maths** (real fractions, square roots, Greek letters, subscripts
+and superscripts), written on its word like a label. Keep handwriting for words and short labels;
+write a formula out in words only when the words are the point ("avg of g", "loss goes down"). Code
+stays monospace, copied from the source.
+
+- Tool: `node <skill>/scripts/tex2rs.cjs math.tex src/math.rs` (from the video folder). It typesets
+  each formula with MathJax and writes every glyph as a filled SVG path, so fframes needs no maths
+  font and nothing falls back. Once per machine: `npm install --prefix <skill>/scripts` (or point
+  `TEX2SVG_DIR` at a folder with `mathjax-full@3.2.2`). Re-run it after every change to `math.tex`.
+- `math.tex`: one formula per line, `name: TeX`, no escaping; `name` becomes `crate::math::NAME`.
+  `\class{tag}{..}` marks a part. Keep operators outside the classes so TeX spaces them:
+  ```
+  adam_m: \class{a}{m \leftarrow \beta_1 m} + \class{b}{(1-\beta_1)\, g}
+  adam_step: \class{a}{p \leftarrow p - \alpha_t} \frac{\class{a}{m}}{\class{b}{\sqrt{v}+\epsilon}}
+  ```
+- Kit (`src/kit.rs`, "LaTeX formulas"; the template's Figure scene uses all three):
+  - `math(t, t0, &F, x, y, size, color, al, tint)` writes it left to right from `t0` at the speed of
+    `hand`; `x`,`y` are the anchor and baseline, like `hand`.
+  - `math_by(t, &F, x, y, size, color, al, tint, &[("a", t_a), ("b", t_b)])` writes the tagged parts
+    on different words. An untagged glyph (a `+`, a fraction bar) joins the part on its right, so in
+    `\frac{\class{a}{m}}{\class{b}{..}}` the bar comes with the denominator.
+  - `math_part(&F, "b", x, y, size, al) -> Option<(x, y, w, h)>`: a part's box, for an `underline`,
+    `circle` or arrow on its word. Also `math_static`, `math_w`, `math_end`.
+  - `tint = &[("lg", YELLOW)]` colours a tag; `\color{#hex}{..}` bakes a colour in.
+- Sizes: maths at ~1.15× the `hand` size beside it looks the same height (hand 40 → maths 46). A
+  `\frac` is ~2.3 em tall: give a fraction row ~100 px. TeX strokes are thin on a dark board, so the
+  kit outlines every glyph by `MATH_BOLD` (1.1 px) in its own colour.
+- Use the source's notation (θ, α, β₁, ε) on screen and words in the narration ("beta one"). Use
+  `\text{..}` with plain ASCII only: the tool stops on characters the TeX fonts lack.
+
 ## Workflow
 
 1. **Research** the source into `research/paper_notes.md`: every number with its table/page, plus
    wording hazards (percent vs points etc.). Extract the paper's figures as images (`figs/`, white
-   cards in the video). Show the paper's own diagrams and figures on screen.
+   cards in the video). Show the paper's own diagrams and figures on screen. When the sources have no
+   picture for an idea and a kit drawing can't do it justice, an image-generation tool (if you have
+   one, and the user agrees) is the last resort: order is source figures → kit drawings → generated
+   images. Ask for one simple, uncluttered subject on a plain background, show it on a white card
+   captioned "illustration" (never "Figure N"), and check it matches the narration.
 2. **Script** (`narration/script.py`): ~150 wpm, 1 sentence per beat, spelled for the voice ("Swee
    Bench", "T zero", numbers in words). Cold open with the most surprising number → title + paper
    card → roadmap → chapters → 3-4 quizzes (question, options A-D, `PAUSE`, answer) → verdict poster
@@ -163,7 +201,11 @@ layer stack with a lifting layer, a hand label pinned to it, a paper card drawn 
      later quiz's answer). Check that photos match the narration.
    - **Review** each helper's strips and frames yourself (their own check images can be stale), then
      send concrete fixes. Their common fault is bunching each phase into the top half in small type:
-     give y-ranges and px sizes.
+     give y-ranges and px sizes. Judge contact sheets at their real scale: a half-size 2×2 tile made a
+     full scene look half empty and led to a needless fix request.
+   - Model choice: with a tight brief, strong helpers at high effort (13 groups, 6-7 at once with
+     `cargo build -j 2..3` each) needed fixes only for layout; smaller models needed more fact and
+     layout review but were fine at 4 at once.
 7. **Check** every scene: `inspect`, `strip -n 12-16`, full frames at `@end`. Look for overlaps, tiny
    text, empty stretches > 6-8 s, labels late vs the word. Zoom into doubtful spots with
    `frame <t> --crop x,y,w,h` rather than judging a scaled-down frame, and run `inspect --pops` once
@@ -175,6 +217,12 @@ layer stack with a lifting layer, a hand label pinned to it, a paper card drawn 
    mp4), then **render** with
    fframes' CPU renderer (see gotchas), wrapped in `timeout 1200`. An 18-minute video renders in
    ~3 min on a recent 8-core laptop. Run `python -I narration/glitch.py out.mp4` before handing it over.
+10. **Place the subtitles** on the render: `python -I <local-tts skill>/scripts/place_srt.py
+   "out/<Video Name>.srt" "out/<Video Name>.mp4"` (~20 s for 17 min). Each cue whose time span has a
+   busy or moving bottom band (a quiz's options, a label being written low down) moves to the top with
+   an `{\an8}` tag when the top is clearly quieter. `--report` lists the moved cues; burn a few in to
+   check (`ffmpeg -ss T -i v.mp4 -vf subtitles=v.srt -frames:v 1 f.png`). Players that ignore the tag
+   (YouTube) show the cue at the bottom as before.
 
 ## Gotchas
 
@@ -189,10 +237,12 @@ layer stack with a lifting layer, a hand label pinned to it, a paper card drawn 
   run each job at IDLE priority (`SetPriorityClass(..., 0x40)`; children inherit it) with fewer
   threads (`WHISPER_THREADS`, `RAYON_NUM_THREADS`) so the other app stays smooth.
 - **Fonts.** Excalifont lacks → ← ↑ ↓ ✓ ✗ ≈ ⋆ (the kit draws them as strokes) and ² ³ √ µ ± Σ θ ≠:
-  the whole label then falls back to bold Inter and clashes. Write "n×n", "grad^2", "sqrt(L)",
-  "theta", "sum", "A and B differ" instead; `inspect` flags the fallback. "÷" is fine. JetBrains Mono
-  lacks the return sign: show newlines as a pilcrow. Copy `media/` (fonts) into every new project or
-  every label falls back.
+  the whole label then falls back to bold Inter and clashes. In a label write "n×n", "theta", "A and B
+  differ"; anything that is a formula goes through `math` (see Formulas). `inspect` flags the
+  fallback. "÷" is fine. JetBrains Mono lacks the return sign: show newlines as a pilcrow. It also
+  turns touching punctuation into ligatures (`<|endoftext|>` became triangles, `->` an arrow, `==` one
+  bar): the kit's `mono` draws such strings one character at a time, so keep using it rather than a
+  raw `<text>`. Copy `media/` (fonts) into every new project or every label falls back.
 - usvg trims leading spaces in text: offset x by their width (the kit's `txt` does this).
 - Coloured handwriting on white paper cards has poor contrast: use paper inks (`P_RED`, `P_BLUE`…) or
   `note()` (text on a dark backdrop).

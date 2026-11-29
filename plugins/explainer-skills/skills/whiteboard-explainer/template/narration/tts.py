@@ -88,6 +88,26 @@ def ffmpeg_exe() -> str:
     raise SystemExit("ffmpeg not found: put it on PATH, or set FFMPEG (the executable) or FFMPEG_DIR (see env.sh)")
 
 
+def listener():
+    """An unprompted transcriber for the voice audit: f(16 kHz float32 audio) -> text.
+
+    Parakeet TDT 0.6B v3 (`pip install onnx-asr[cpu,hub]`, ~3x realtime on a CPU) when available: in a test with
+    planted slips it reported doubled words ("the the", "and and") that Whisper large-v3-turbo silently dropped, and
+    it writes numbers as words like the script does. AUDIT_ASR=whisper forces Whisper.
+    """
+    if os.environ.get("AUDIT_ASR", "parakeet") == "parakeet":
+        try:
+            import onnx_asr
+
+            m = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3")
+            return lambda a16: m.recognize(a16, sample_rate=16000).strip()
+        except ImportError:
+            print("  audit: onnx-asr not installed, using Whisper (it can hide doubled words)", file=sys.stderr)
+    w = whisper("mobiuslabsgmbh/faster-whisper-large-v3-turbo")
+    return lambda a16: " ".join(
+        s.text for s in w.transcribe(a16, language="en", beam_size=5, condition_on_previous_text=False)[0]).strip()
+
+
 def whisper(model: str, compute_cuda: str = "float16"):
     """A faster-whisper model on CUDA if it loads (WHISPER_DEVICE=auto|cuda), else on the CPU."""
     from faster_whisper import WhisperModel

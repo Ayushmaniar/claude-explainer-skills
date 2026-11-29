@@ -136,7 +136,9 @@ per-line cache, retakes, silence trimming, pause shaping, word alignment and a c
   - "aitch" is erratic. A name can be fine alone and garbled mid-sentence: test it inside the whole line.
   - A sentence-initial K can drop ("Kwenputer" → "When Pooter"): start such lines with "And" or "So".
   - Audit by transcribing each clip *without* the script as an initial prompt, then diffing against
-    the script. A prompted Whisper "hears" the intended words and hides the errors. Tools:
+    the script. A prompted Whisper "hears" the intended words and hides the errors, and even unprompted
+    Whisper drops doubled words ("the the"). Use Parakeet TDT 0.6B v3 (`pip install "onnx-asr[cpu,hub]"`,
+    `onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3")`, ~3x realtime on a CPU), which reports them. Tools:
     `whiteboard-explainer/template/narration/audit_vo.py` and `tts_try.py`.
 - **Pauses at colons.** Qwen pauses 0.6-0.8 s at a colon and sometimes mid-phrase. In a narration
   cap each silence by the punctuation before it (`shape()` in the template's build_vo.py) and avoid
@@ -160,6 +162,9 @@ when the last check below is more than ~6 weeks old.
    - runs on the user's GPU memory and OS
    - speaks the language needed
    - beats the champion on quality, or matches it while being much faster
+   - is fast enough to use: at least ~1x realtime on the user's GPU. **Measure speed first**, on a few
+     lines, before any listening test: a voice that takes hours to read a 20-minute narration is out
+     however good it sounds (Ming-3.0-tts ran at 0.17x, ~25x slower than Aiden, and was dropped)
 3. **Trial.** Generate `eval/lines.txt` with the candidate. Score it against the champion with
    `scripts/voice_metrics.py` (`pip install numpy librosa`; the champion and baseline recordings are
    in `eval/`):
@@ -171,7 +176,8 @@ when the last check below is more than ~6 weeks old.
    anything changed. If the champion changes, replace `eval/champion_*.wav` and update `say.py`, and
    ask before deleting the old model.
 
-**Last checked: 2026-11-28** (web survey only). Nothing proven better than Aiden. Next to trial locally:
-Ming-3.0-tts-0.5B (MIT, #4 on Artificial Analysis' open-weights arena), then ZONOS3-Mini. Also rebuild
-qwentts.cpp (Nov 2026 speed commits) and re-measure. Earlier: 2026-11-02 local VoxCPM2 Q8 and Phonon 31m
+**Last checked: 2026-11-28.** Web survey, then a local trial of Ming-3.0-tts-0.5B: dropped, ~0.17x
+realtime on the RTX 4070 Laptop (PyTorch, Windows), about 25x slower than Aiden. Also rebuilt
+qwentts.cpp at its Nov 17 commit (2edb35f): ~7% faster, same output quality.
+Still untried: ZONOS3-Mini (check its speed first). Earlier: 2026-11-02 local VoxCPM2 Q8 and Phonon 31m
 trials, Aiden preferred by ear. Details are in `references/benchmarks.md`.

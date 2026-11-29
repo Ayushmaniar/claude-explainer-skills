@@ -15,7 +15,7 @@ words on screen, progressive disclosure, the sync timing table and the whole-vid
 `target/release/explainer` (`explainer.exe` on Windows; `R ...` in env.sh runs it). The template is a
 ~95 s demo ("binary search in about a minute") with four scenes to copy from; `template/README.md` has
 every command. Run the Python scripts from the project folder as `python -I narration/<x>.py` with
-numpy, soundfile, librosa, faster-whisper and pillow installed. What is in it:
+numpy, soundfile, librosa, faster-whisper, onnx-asr and pillow installed (see Requirements for the aligner). What is in it:
 - `src/kit.rs`: the drawing kit (hand-drawn strokes, `hand`/`note` text, `underline`, `circle`,
   `arrow`, `stamp`, `counter`, `Card` for paper figures with `mark`/`ring`/`spot`/`zoom`, `camera`,
   `shrink_aside`, icons). Use it whole.
@@ -28,8 +28,8 @@ numpy, soundfile, librosa, faster-whisper and pillow installed. What is in it:
   put each video's recurring objects there so every scene draws them identically.
 - `src/t3d.rs` (optional): immediate-mode cubes and `View3` for tensor/array 3D insets.
 - `narration/`: `script.py` (scenes → beats, `PAUSE` for quizzes), `tts.py` (voice settings; finds the
-  local-tts `say.py`), `build_vo.py` (voice + per-line cache + pause shaping + tempo + faster-whisper
-  word alignment → `audio/narration.wav`, `src/cues.rs`), `words.py` (checks every
+  local-tts `say.py`), `build_vo.py` (voice + per-line cache + pause shaping + tempo + forced word
+  alignment by `align_words.py` → `audio/narration.wav`, `src/cues.rs`), `words.py` (checks every
   `c.w(...)` key, missing dispatch arms and leftover placeholders; writes WORDS.md), `est_cues.py`
   (provisional cues and a silent track before the voice exists), `audit_vo.py` / `tts_try.py`
   (pronunciation audit), `make_srt.py` (subtitles with a DISPLAY map, OVERRIDE and `--review`),
@@ -49,13 +49,28 @@ numpy, soundfile, librosa, faster-whisper and pillow installed. What is in it:
 - **FFmpeg shared libraries** (FFmpeg 7+ "shared" build) and **LLVM/libclang** for the fframes build.
   `template/env.sh` reads `FFMPEG_DIR` and `LIBCLANG_PATH`; on Windows also put FFmpeg's `bin` on PATH,
   for both cargo and the built binary (without the DLLs it exits 127 silently when piped).
-- **Python 3.10+** with `faster-whisper` (word alignment, audit) and `numpy`.
+- **Python 3.10+** with `numpy`, `faster-whisper` and `onnx-asr[cpu,hub]` (the audit's Parakeet v3).
+- **The word aligner**, Qwen3-ForcedAligner-0.6B (`qwen-asr`, Apache-2.0), in its own environment
+  pointed to by `ALIGN_PYTHON`; setup in `template/README.md`. On ~150 clips from three past videos
+  it put word starts within 23 ms of the audio on average (90% within 40 ms); prompted Whisper
+  managed 73 ms (90% within 145 ms) and ran ~55 ms early, so labels landed before their words.
+  Without it build_vo.py falls back to Whisper and says so.
 - **Node 18+** for formulas only (`scripts/tex2rs.cjs`; run `npm install --prefix <skill>/scripts` once).
 - The **local-tts** skill (same plugin) for the voice. A GPU helps a lot; everything also runs on a CPU.
 
 ## fframes version and the official skill
 
-New videos use **fframes 1.3.0**. The creator's official skill, `fframes-video`, covers the general API
+New videos use **fframes 1.3.0**. Checked on 2026-11-28:
+- **Don't use 1.4.0** (crates.io, 2026-11-02). It has no `3d` or `lottie` feature and no
+  `ctx.render_svgr` (3D moved to a separate, different `fframes-3d` crate), and it doesn't even build
+  until `fframes-media` and `fframes-media-dir-macro` are pinned to `=1.4.0`.
+- **1.4.2 is the real successor, still a release candidate.** `1.4.2-rc.11` built and rendered the
+  template and `references/three_d_example.rs` with **no code changes** (the demo rendered in 24.7 s
+  vs 28.6 s on 1.3, 0 glitches; the 3D test on the GPU in 3.6 s). It needs a newer Rust than 1.95
+  (tested with 1.100.1). When 1.4.2 is released, bump the three version strings and run the same
+  checks: inspect, a full render, `glitch.py`, a frame of a 3D shot.
+
+The creator's official skill, `fframes-video`, covers the general API
 and changes with every release, so read it for anything this skill doesn't cover: its `SKILL.md`, then
 `references/api.md`, `audio.md`, `design.md` and `3d.md`. Install it with
 `npx skills add https://fframes.studio -g -a claude-code -y` (ask the user to run it if your
@@ -171,16 +186,18 @@ stays monospace, copied from the source.
    position (x, y), size and colour, which figure/crop, and the recurring objects + colour meanings.
    Concrete enough to implement, not design. Reserve the chip area (top-left).
 4. **Voice**: `narration/build_vo.py` voices through the local-tts skill's `say.py`, found via
-   `LOCAL_TTS_SAY`, then `~/.claude/skills/local-tts/`, then `~/.claude/plugins/**`. GPU busy?
-   `GGML_BACKEND=CPU` and `WHISPER_DEVICE=cpu`. Cached per line; rewording a line
+   `LOCAL_TTS_SAY`, then `~/.claude/skills/local-tts/`, then `~/.claude/plugins/**`, and aligns every
+   word with the forced aligner (`ALIGN_PYTHON`; check it prints "aligning N lines with
+   Qwen3-ForcedAligner", not the Whisper fallback). GPU busy? `GGML_BACKEND=CPU` and `ALIGN_DEVICE=cpu`. Cached per line; rewording a line
    forces a new take. `shape()` caps each silence inside a clip by the punctuation before it
    (0.14 s none, 0.24 `,`, 0.3 `:;`, 0.42 `.?!`), with 0.5 s between lines (0.7 after a question).
    **Audit the voice before drawing scenes**: `audit_vo.py` transcribes every clip *without* the
-   script as a prompt (build_vo's prompted Whisper hides mispronunciations) and diffs it against the
-   script. Ignore US spellings and homophones; fix real misreads, testing fixes with `tts_try.py`
+   script (anything that knows the script hides mispronunciations) and diffs it against the script.
+   It uses Parakeet TDT 0.6B v3 (onnx-asr, ~3x realtime on a CPU): in a test with planted slips,
+   Whisper silently dropped doubled words ("the the", "and and") that Parakeet reported. Ignore US spellings and homophones; fix real misreads, testing fixes with `tts_try.py`
    (inside the whole sentence: a name can be fine alone and garbled mid-line). Known misreads are in
    the local-tts skill's gotchas. Re-run the audit after every re-voice (Qwen occasionally doubles a
-   word, "the the"). Voice not ready yet? `est_cues.py` writes provisional cues and a silent track, and
+   word, "the the"; only a verbatim transcriber like Parakeet shows it). Voice not ready yet? `est_cues.py` writes provisional cues and a silent track, and
    scenes re-time themselves when build_vo.py overwrites both.
 5. **Kit + 1-2 exemplar scenes** drawn by you and checked at full size, so helpers have a quality bar.
 6. **Fan out scene groups to parallel subagents** (small, fast models with high reasoning effort do

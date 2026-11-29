@@ -118,3 +118,27 @@ No local trial yet; nothing found is proven to beat Aiden. Sources fetched on 20
   the talker's QKV projections (F16 cache for flash attention) and run the codec's causal conv1d as
   an implicit GEMM: rebuild at or after commit 2edb35f and re-measure speed. No new Qwen3-TTS weights
   since January.
+
+## 2026-11-28: local trials
+
+- **Ming-3.0-tts-0.5B** (official repo, its pinned deps: torch 2.6.0 cu124, transformers 4.46.3; voices
+  `UK_George` and a FREEFORM instruction asking for Aiden's style): about one minute per ~10 s sentence,
+  **~0.17x realtime**, GPU at ~21% (Python-bound on Windows, PyTorch SDPA). About 25x slower than Aiden, so
+  it was dropped before the listening test. Speed is a hard filter: measure it first.
+- **qwentts.cpp rebuilt at 2edb35f** (Nov 16-17: fused QKV with an F16 flash-attention cache, codec conv1d as an
+  implicit GEMM). 20 real narration lines (~128 s of speech), seed 42, old and new builds alternating, 3 rounds,
+  idle GPU, on AC power in High performance mode. Warm runs: old 55.6-56.3 s (2.3x realtime), new 52.1-53.1 s
+  (2.4-2.5x): **about 7% faster**. Unprompted Whisper word match on the same output: 0.950 new vs 0.949 old, the
+  same quality. The new build is in use; the old one is kept in `build-old-51512f1/`.
+  Note: both builds ran at ~2.4x on this 20-line batch, below the ~4x measured on a full 18-minute narration in
+  October (model loading weighs more on a short batch; not investigated further).
+
+## 2026-11-28: transcription for the voice pipeline
+
+- **Word timing**: Qwen3-ForcedAligner-0.6B vs prompted Whisper large-v3-turbo word timestamps, on 150 cached
+  clips (985 s) from three past videos, scored against audio onsets right after pauses (~490 word starts):
+  aligner mean abs error 23 ms (p90 40 ms, no bias), Whisper 73 ms (p90 145 ms, median 55 ms early; 60 ms even
+  after removing the bias). 6x realtime on a shared GPU. Now the default in the whiteboard template.
+- **Audit**: 10 clips voiced with planted slips. Whisper large-v3-turbo (unprompted) dropped both doubled words
+  ("the the", "and and"); Parakeet TDT 0.6B v2 and v3 reported them. All three caught "Joe Bench", "hell",
+  "When Pooter". v3 writes numbers as words, matching the script. ~3x realtime on a CPU via onnx-asr.

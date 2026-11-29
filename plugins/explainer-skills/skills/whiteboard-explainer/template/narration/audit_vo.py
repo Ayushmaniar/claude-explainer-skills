@@ -2,10 +2,10 @@
 
     python -I narration/audit_vo.py [out.json]       (default narration/audit.json; run after build_vo.py)
 
-build_vo.py aligns words with the script as Whisper's prompt, which hides mispronunciations; this unprompted pass
-(large-v3-turbo) shows what a listener actually hears. Ignore US/UK spellings and homophones; fix real misreads by
+Word timing knows the script, which hides mispronunciations; this unprompted pass shows what a listener actually
+hears (Parakeet TDT 0.6B v3 via onnx-asr, else Whisper large-v3-turbo: see tts.listener). Ignore US/UK spellings and homophones; fix real misreads by
 respelling the line in script.py (try variants with tts_try.py first), then build the voice again.
-AUDIT_SCENES=Hook,Idea limits it to some scenes. Needs faster-whisper; WHISPER_DEVICE=cpu|cuda|auto as in tts.py.
+AUDIT_SCENES=Hook,Idea limits it to some scenes. Needs onnx-asr[cpu,hub] (or faster-whisper with AUDIT_ASR=whisper).
 """
 import difflib
 import hashlib
@@ -58,13 +58,14 @@ def norm(s):
     """Lowercase words with numbers spelled out, so "21" and "twenty-one" compare equal."""
     s = s.lower().replace("%", " percent").replace("&", " and ").replace("×", " times")
     s = re.sub(r"(\d),(\d{3})", r"\1\2", s)
+    s = re.sub(r"([a-z])(\d)", r"\1 \2", s)  # "C21" (option C, twenty-one) -> "c 21"
     s = re.sub(r"(\d+)\.(\d+)", lambda m: n2w(m.group(1)) + " point " + " ".join(ONES[int(c)] for c in m.group(2)), s)
     s = re.sub(r"\d+", lambda m: n2w(m.group(0)), s)
     s = s.replace("-", " ")
     return [w for w in (re.sub(r"[^a-z0-9']", "", x).replace("'", "") for x in s.split()) if w]
 
 
-m = tts.whisper("mobiuslabsgmbh/faster-whisper-large-v3-turbo")
+listen = tts.listener()
 out = []
 ONLY = [x for x in os.environ.get("AUDIT_SCENES", "").split(",") if x]
 for scene, beats in script.SCENES:
@@ -80,8 +81,7 @@ for scene, beats in script.SCENES:
         if a.ndim > 1:
             a = a.mean(1)
         a16 = np.interp(np.arange(0, len(a), sr / 16000), np.arange(len(a)), a).astype(np.float32)
-        segs, _ = m.transcribe(a16, language="en", beam_size=5, condition_on_previous_text=False)
-        heard = " ".join(s.text for s in segs).strip()
+        heard = listen(a16)
         A, B = norm(b), norm(heard)
         sm = difflib.SequenceMatcher(a=A, b=B, autojunk=False)
         diffs = [(" ".join(A[i1:i2]), " ".join(B[j1:j2])) for op, i1, i2, j1, j2 in sm.get_opcodes() if op != "equal"]

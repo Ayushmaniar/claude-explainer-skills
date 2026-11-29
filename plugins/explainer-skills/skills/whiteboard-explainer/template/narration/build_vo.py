@@ -1,10 +1,12 @@
 """Build the voice-over, per-word timings and the cue table.
 
-    python -I narration/build_vo.py          (from the project folder; needs numpy soundfile librosa faster-whisper)
+    python -I narration/build_vo.py          (from the project folder; needs numpy soundfile librosa faster-whisper;
+                                              ALIGN_PYTHON = a Python with qwen-asr for exact word times)
 
 Voice: the local-tts skill's say.py (Qwen3-TTS, run locally; see narration/tts.py for how it is found and for the
 voice settings). Each narration line ("beat") is generated once and cached in narration/cache by a hash of the voice
-settings + text; then faster-whisper finds when each word is spoken inside the clip and the words are aligned back
+settings + text; then a forced aligner (Qwen3-ForcedAligner via ALIGN_PYTHON, else Whisper) finds when each word is
+spoken inside the clip and the words are aligned back
 to the script text, so scenes can start a drawing on the exact word that names it. Over-long pauses inside a line
 are shortened (`shape`), so the voice never stops mid-thought for as long as the gap between lines.
 
@@ -20,6 +22,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 import pathlib
 import re
 import subprocess
@@ -96,6 +99,31 @@ def key(word: str) -> str:
 
 
 _whisper = None
+_forced: dict[str, list[tuple[str, float, float]]] = {}  # text -> words heard by the forced aligner
+
+
+def forced_align(texts: list[str]) -> bool:
+    """Run Qwen3-ForcedAligner (narration/align_words.py) once over every line that has no word times yet.
+    It runs under ALIGN_PYTHON, else this Python if it has qwen-asr. Returns False when the aligner isn't
+    available, and align() falls back to prompted Whisper (less exact: ~3x the timing error)."""
+    todo = [t for t in dict.fromkeys(texts) if not cache_path(t, ".words.json").exists()]
+    if not todo:
+        return True
+    py = os.environ.get("ALIGN_PYTHON") or (sys.executable if importlib.util.find_spec("qwen_asr") else "")
+    if not py:
+        print("  forced aligner not set up (ALIGN_PYTHON): falling back to Whisper word times, ~3x less exact",
+              file=sys.stderr)
+        return False
+    jobs = ROOT / "narration" / "cache" / "_align_jobs.json"
+    res = jobs.with_name("_align_out.json")
+    jobs.write_text(json.dumps([{"wav": str(cache_path(t)), "text": t} for t in todo]), encoding="utf-8")
+    print(f"  aligning {len(todo)} lines with Qwen3-ForcedAligner", flush=True)
+    subprocess.run([py, "-I", str(ROOT / "narration" / "align_words.py"), str(jobs), str(res)], check=True)
+    for t, items in zip(todo, json.loads(res.read_text(encoding="utf-8"))):
+        _forced[t] = [(key(w), a, b) for w, a, b in items if key(w)]
+    jobs.unlink(missing_ok=True)
+    res.unlink(missing_ok=True)
+    return True
 
 
 def align(text: str) -> list[tuple[str, float, float]]:
@@ -103,14 +131,17 @@ def align(text: str) -> list[tuple[str, float, float]]:
     path = cache_path(text, ".words.json")
     if path.exists():
         return [tuple(x) for x in json.loads(path.read_text(encoding="utf-8"))]
-    global _whisper
-    if _whisper is None:
-        _whisper = tts.whisper("small")
     audio, _ = sf.read(cache_path(text), dtype="float32")
-    import librosa
-    audio16 = librosa.resample(audio, orig_sr=SR, target_sr=16000)
-    segs, _ = _whisper.transcribe(audio16, language="en", word_timestamps=True, initial_prompt=text)
-    heard = [(key(w.word), w.start, w.end) for s in segs for w in s.words if key(w.word)]
+    if text in _forced:
+        heard = _forced[text]
+    else:
+        global _whisper
+        if _whisper is None:
+            _whisper = tts.whisper("mobiuslabsgmbh/faster-whisper-large-v3-turbo")
+        import librosa
+        audio16 = librosa.resample(audio, orig_sr=SR, target_sr=16000)
+        segs, _ = _whisper.transcribe(audio16, language="en", word_timestamps=True, initial_prompt=text)
+        heard = [(key(w.word), w.start, w.end) for s in segs for w in s.words if key(w.word)]
     words = text.split()
     keys = [key(w) for w in words]
     times: list[tuple[float, float] | None] = [None] * len(words)
@@ -213,6 +244,7 @@ def frames(seconds: float) -> float:
 
 beats_all = [b for _, beats in script.SCENES for b in beats if b != script.PAUSE]
 fill_cache(beats_all)
+forced_align(beats_all)
 for n, b in enumerate(beats_all):
     align(b)
     if n % 20 == 19:

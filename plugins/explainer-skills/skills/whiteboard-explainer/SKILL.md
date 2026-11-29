@@ -188,28 +188,46 @@ stays monospace, copied from the source.
    recurring objects in `objs.rs` and fill in `HELPERS.md` first, with **absolute** paths to
    `research/`. Copy the project into `work/<group>/` per agent (skip renders and the narration cache)
    with the target dir hardlinked (`cp -al target work/g/target`, or a per-helper `CARGO_TARGET_DIR`; then delete that copy's own `explainer` crate
-   artifacts) to save disk and build time. Each helper edits only its `src/s_<group>.rs`, builds, runs
-   `words.py` and `inspect`, checks strips and full frames. Merge by copying their `s_*.rs` back; diff
-   other files first.
+   artifacts) to save disk and build time. Each helper edits only its `src/s_<group>.rs` and checks it
+   as in step 7. Merge by copying their `s_*.rs` back; diff other files first.
    - **Keep helpers fast.** Builds are the bottleneck: keep `[profile.release] incremental = true` +
      `codegen-units = 256` (rebuild ~50 s → ~25 s) and run at most ~4 helpers at once; give later groups
      to whoever finishes first. One group = 2 scenes of similar weight; split a quiz or a dense scene
-     off. Budget: at most 3 build-and-look rounds per scene, a 12-frame strip plus `@end`, then list
-     leftover doubts instead of polishing. One targeted fix round per helper is cheap.
+     off. Budget: at most 3 build-and-look rounds per scene, then list leftover doubts instead of
+     polishing. One targeted fix round per helper is cheap.
    - **Verify their facts**: check every on-screen number against paper_notes and compute every worked
      example (helpers have invented numbers, carries going the wrong way, and a demo that gave away a
      later quiz's answer). Check that photos match the narration.
-   - **Review** each helper's strips and frames yourself (their own check images can be stale), then
-     send concrete fixes. Their common fault is bunching each phase into the top half in small type:
-     give y-ranges and px sizes. Judge contact sheets at their real scale: a half-size 2×2 tile made a
-     full scene look half empty and led to a needless fix request.
+   - **Review** every helper scene yourself (step 7, the lead's look), then send concrete fixes. Their
+     common fault is bunching each phase into the top half in small type: give y-ranges and px sizes.
    - Model choice: with a tight brief, strong helpers at high effort (13 groups, 6-7 at once with
      `cargo build -j 2..3` each) needed fixes only for layout; smaller models needed more fact and
      layout review but were fine at 4 at once.
-7. **Check** every scene: `inspect`, `strip -n 12-16`, full frames at `@end`. Look for overlaps, tiny
-   text, empty stretches > 6-8 s, labels late vs the word. Zoom into doubtful spots with
-   `frame <t> --crop x,y,w,h` rather than judging a scaled-down frame, and run `inspect --pops` once
-   per scene group.
+7. **Check** every scene: text checks first, then two looks at the final code (the author's and the
+   lead's), each at the same few images below. Don't add more looks or routine images: they cost the
+   time, and these already show every stage of the scene at full size.
+   - **Text checks before any image** (seconds): the build has no warnings, `words.py` reports 0 bad
+     cues, `inspect <Scene>` is clean or shows only entrances. Fix what they report before rendering
+     anything; never spend a look on a problem they already name.
+   - **The two images**: `strip <Scene> -n 12` (16 for a scene over ~40 s) and `frame "<Scene>@end"`,
+     both at full scale. Judge contact sheets at their real scale: a half-size 2×2 tile made a full
+     scene look half empty and led to a needless fix request. `@end` shows only the last stage: when a
+     scene covers an earlier stage with a backdrop, shrinks it aside or zooms away from it, also render
+     the frame just before that change, full size (`frame "<Scene>@<t>s"`, scene time). Otherwise the strip covers the
+     build-up, so a blanket `@50%` frame adds nothing. Look for
+     overlaps, text under ~32 px, the chip area, a half-empty canvas, empty stretches > 6-8 s and labels
+     late vs the word. Zoom with `frame <t> --crop x,y,w,h` only on a spot those two images leave in
+     doubt (a small label, strokes that may touch), never as a routine extra image.
+   - **Author's look**: the helper (or you, for your own scenes) runs a build-and-look round after each
+     batch of edits, at most 3. The last round renders `check/<scene>_strip.png` and
+     `check/<scene>_end.png` after the last edit.
+   - **Lead's look**: one per scene, on what will ship. Use the helper's two images when they are newer
+     than its `s_<group>.rs` (`find check -newer src/s_<group>.rs`) and no shared file it builds on
+     (kit.rs, objs.rs, cues.rs, math.rs, figs.rs) changed after the helper's copy was made. Otherwise
+     render the two images again in the main project after merging. After a fix round, look again only
+     at the scenes that changed.
+   - **Whole video, once, after the last merge**: `inspect` and `inspect --pops` over everything (in
+     the background; slow with 3D). Look only at the crops the pops warnings name.
 8. **Prove every scene is drawn** before the final render: no scene still calls `crate::placeholder`
    (`grep -n "crate::placeholder" src/s_*.rs` prints nothing) and every scene in script.py has a
    dispatch arm in lib.rs. Keep the group list in HELPERS.md and tick each group off as it merges.

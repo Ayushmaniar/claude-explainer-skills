@@ -79,20 +79,26 @@ handwriting writes itself), and each scene is built up progressively on an empty
 ```bash
 cd "<absolute path>/work/<group>"
 source env.sh; export RAYON_NUM_THREADS=4
-cargo build --release -j 4 2>&1 | grep -E "^(error|warning: unused)" -A 6 | head -80   # no errors
+# 1. text checks (seconds): fix everything they report before rendering any image
+cargo build --release -j 4 2>&1 | grep -E "^(error|warning)" -A 6 | head -80   # no errors, no warnings
 B=./target/release/explainer          # explainer.exe on Windows
 python -I narration/words.py                            # "0 bad word cues"
-$B inspect <Scene>                                      # no errors (clipped text, font fallback)
-$B strip <Scene> -n 12 -o check/<scene>_strip.png       # contact sheet of the build-up
-$B frame "<Scene>@end" "<Scene>@50%" -o check           # full-size frames
-$B frame "<Scene>@end" --crop 900,300,700,500 -o check  # zoomed crop to check small labels
+$B inspect <Scene>                                      # clean, or only entrances (clipped text, font fallback)
+# 2. the two images, both at full scale
+$B strip <Scene> -n 12 -o check/<scene>_strip.png       # contact sheet of the build-up (-n 16 if over ~40 s)
+$B frame "<Scene>@end" -o check                         # the finished slide -> check/<scene>_end.png
+# + if the scene covers, shrinks aside or zooms away from an earlier stage: the frame just before that change
+$B frame "<Scene>@<t>s" -o check                        # t = scene time, from WORDS.md
+# 3. only for a spot those two leave in doubt (a small label, strokes that may touch):
+$B frame "<Scene>@end" --crop 900,300,700,500 -o check
 ```
-`<Scene>` is the scene name as in narration/script.py. Then **look at the PNGs** (the strip and the `@end` frame
-at full size) and fix: overlaps, text running off the canvas or into the chip area, tiny text, empty
-stretches, a mostly empty canvas, things appearing late. If a frame shows the placeholder (scene name + narration
-lines), your build is stale: `touch src/lib.rs` and rebuild.
-**Budget: at most 3 build-and-look rounds per scene.** Then stop and list any leftover doubts in your reply; the
-lead reviews every scene and sends fixes. Batch your edits before each build.
+`<Scene>` is the scene name as in narration/script.py. **Look at both PNGs** and fix: overlaps, text running off
+the canvas or into the chip area, tiny text, empty stretches, a mostly empty canvas, things appearing late. The
+strip already shows the build-up, so don't render other mid-scene frames. If a frame shows the placeholder (scene
+name + narration lines), your build is stale: `touch src/lib.rs` and rebuild.
+**Budget: at most 3 build-and-look rounds per scene.** Batch your edits before each build. Your last round must
+render both images after your last edit: the lead reviews those files instead of re-rendering them. Then stop and
+list any leftover doubts in your reply; the lead reviews every scene and sends fixes.
 
 ## When done
 Reply with: each scene, a one-line description of what it shows, and anything you could not do or are unsure

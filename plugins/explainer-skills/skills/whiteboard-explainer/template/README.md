@@ -93,9 +93,9 @@ The binary has to run from the project folder (it reads `audio/` and `figs/` fro
 ```bash
 R timeline                          # scenes and durations (R = cargo run --release -q --, from env.sh)
 R inspect                           # missing images or glyphs, text off the canvas, invalid SVG
-R strip Idea -n 12 -o check/idea_strip.png
-R frame "Idea@end" "Figure@50%" -o check
-R frame "Idea@end" --crop 900,300,700,500 -o check     # zoomed crop for small labels
+R strip Idea -n 12 -o check/idea_strip.png              # the build-up
+R frame "Idea@end" -o check                             # the finished slide
+R frame "Idea@end" --crop 900,300,700,500 -o check     # only for a doubtful small spot
 R preview 30s                       # real-time window with sound
 ```
 

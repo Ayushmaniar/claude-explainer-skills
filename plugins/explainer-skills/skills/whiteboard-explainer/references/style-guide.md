@@ -99,7 +99,7 @@ Visual onset relative to the start of its spoken word:
 - **Roadmap**: a winding path with numbered stops, each drawn as it is named.
 - **Chapters**: a yellow chip top-left (`N · title`) that changes after a 0.1 s black dip. The
   chips are the progress indicator.
-- **Quizzes**: hard multiple-choice questions, see section 6.
+- **Quizzes** (optional, often none): hard multiple-choice questions, see section 6.
 - **Verdict**: a recap poster that brings back the *same objects* drawn earlier (model box +
   harness wrapper, the desk, the drawer, the to-do list, the toolbox vs terminal) with
   ✓ / ✗ / ★ / "depends" marks, in the order spoken. Then the fine print as stamps, and a
@@ -108,12 +108,25 @@ Visual onset relative to the start of its spoken word:
   A decoration that appears in every scene whether or not it means anything only distracts and takes
   space from the content. Use the whole board for the explanation.
 
-## 6. Quizzes: hard, accurate multiple choice
-Quizzes must be **difficult but strictly accurate MCQs**. A wrong answer key
+## 6. Quizzes: only where one earns its place
+**The default is no quiz.** A quiz stops the video for 30-60 s, so it has to be worth that. Quizzes added
+out of habit feel random and break the flow. Add one only when all of these hold:
+- The video built up to a point that a viewer can *use*: predict an outcome, pick the right reading
+  of a result, apply the idea to a new case. Survey-style videos (a tour of papers, a news thread, a
+  history) usually have no such point: give them none.
+- A viewer who understood the chapter gets it right, and one who only half-followed gets it wrong.
+  If you can't name the tempting wrong answer, it isn't a quiz.
+- It comes at a natural pause (the end of a chapter), not in the middle of an explanation.
+
+Most videos end up with 0-2. Never add quizzes to hit a count or give every chapter one. When the
+user asks for quizzes, or the video is their own study material (a lecture recap, their own code), 2-3
+is right. Say in the plan how many you chose and why, so the user can change it.
+
+A quiz that passes must be a **difficult but strictly accurate MCQ**. A wrong answer key
 teaches the wrong thing, which is worse than no quiz. A quiz you can pass by remembering the
 last sentence is a failed quiz.
 
-**What to ask** (3-4 per video, each one on a different chapter):
+**What to ask** (each quiz on a different chapter):
 - Reasoning, not recall: *why* a result happened, *what would change* if a setting changed,
   *which conclusion the table supports*, or applying the idea to a new case. Recalling a number
   that was just said is too easy.

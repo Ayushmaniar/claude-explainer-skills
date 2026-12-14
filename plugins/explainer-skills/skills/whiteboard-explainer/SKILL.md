@@ -1,6 +1,6 @@
 ---
 name: whiteboard-explainer
-description: Make a long-form (5-20 min) narrated explainer video of a paper, article or concept in a hand-drawn whiteboard style — every label, underline, circle and figure is drawn exactly on the word that names it, built up slide by slide, with the paper's own figures annotated on screen, chapter chips, hard multiple-choice quizzes. Use whenever the user asks for an explainer video, a video about a paper/arXiv link/blog post/concept, or "a video like the last one". Built with fframes (Rust; 1.3+ adds three.js-style 3D shots) plus the local-tts skill for the voice.
+description: Make a long-form (5-20 min) narrated explainer video of a paper, article or concept in a hand-drawn whiteboard style — every label, underline, circle and figure is drawn exactly on the word that names it, built up slide by slide, with the paper's own figures annotated on screen, chapter chips, and a hard multiple-choice quiz only where one earns its place. Once the user approves the video, it deletes the build files and keeps the video. Use whenever the user asks for an explainer video, a video about a paper/arXiv link/blog post/concept, or "a video like the last one". Built with fframes (Rust; 1.3+ adds three.js-style 3D shots) plus the local-tts skill for the voice.
 ---
 
 # Whiteboard explainer videos
@@ -22,7 +22,8 @@ numpy, soundfile, librosa, faster-whisper, onnx-asr and pillow installed (see Re
 - `src/lib.rs`: scene dispatch, chapter chips with the 0.1 s dip, image table, `SceneCues`
   (`c.w(beat, "word")` = when a word is spoken). Demo scenes: `s_intro.rs` (cold open, title, outro
   recap), `s_idea.rs` (a slide built on spoken words), `s_figure.rs` (figure card with
-  ring/mark/note/spot and a zoom), `s_quiz.rs` (the `mcq` quiz with a trap stamp).
+  ring/mark/note/spot and a zoom), `s_quiz.rs` (the `mcq` quiz with a trap stamp; delete it when
+  the video has no quiz).
 - `src/objs.rs`: reusable objects (`mcq`, `grid`, `token`, `vecbar`, `hbar`, `code_panel`,
   `chat_card`, `quote_card`, `axes`/`trace`, `vec_arrow`, `photo`, ...) plus a "this video" section:
   put each video's recurring objects there so every scene draws them identically.
@@ -162,13 +163,18 @@ stays monospace, copied from the source.
    captioned "illustration" (never "Figure N"), and check it matches the narration.
 2. **Script** (`narration/script.py`): ~150 wpm, 1 sentence per beat, spelled for the voice ("Swee
    Bench", "T zero", numbers in words). Cold open with the most surprising number → title + paper
-   card → roadmap → chapters → 3-4 quizzes (question, options A-D, `PAUSE`, answer) → verdict poster
-   reusing the same objects drawn earlier → fine print → outro. Check the length after the voice
+   card → roadmap → chapters → verdict poster reusing the same objects drawn earlier → fine print →
+   outro. Quizzes are optional (see the next point). Check the length after the voice
    build; trim lines or raise `TEMPO` (1.06 works) rather than rushing.
-   - **Quizzes are hard, accurate multiple choice** (style guide section 6): reasoning questions, four
-     options whose wrong ones are real misconceptions, exactly one defensible answer. Write
-     `research/quiz_keys.md` (every option justified with a page/table ref, derived numbers computed
-     in Python) and check it before building the voice.
+   - **Quizzes are optional, and the default is none.** Add one only where it passes the test in
+     style guide section 6: a reasoning question about something the video built up to, that a viewer who
+     understood gets right and one who didn't gets wrong. Most videos need 0-2. Never add quizzes to
+     reach a number, and never one per chapter. If the user asked for quizzes, or the video is study
+     material for them (a lecture recap, their own code), aim for 2-3. Tell the user in the plan how
+     many you chose and where. Each quiz is a hard, accurate multiple choice: four options whose wrong
+     ones are real misconceptions, exactly one defensible answer. Write `research/quiz_keys.md` (every
+     option justified with a page/table ref, derived numbers computed in Python) and check it before
+     building the voice.
    - **Teach, don't summarise.** Build each idea from zero with a worked example in real numbers.
      Define every term in the line that introduces it and shrink jargon to an everyday thing ("a node
      is just one job"). Start most beats with a connecting word ("So,", "Now,", "But") so the turns are
@@ -203,10 +209,22 @@ stays monospace, copied from the source.
 6. **Fan out scene groups to parallel subagents** (small, fast models with high reasoning effort do
    this well when the brief is tight; a stronger model is only needed for the exemplars). Put the
    recurring objects in `objs.rs` and fill in `HELPERS.md` first, with **absolute** paths to
-   `research/`. Copy the project into `work/<group>/` per agent (skip renders and the narration cache)
-   with the target dir hardlinked (`cp -al target work/g/target`, or a per-helper `CARGO_TARGET_DIR`; then delete that copy's own `explainer` crate
-   artifacts) to save disk and build time. Each helper edits only its `src/s_<group>.rs` and checks it
-   as in step 7. Merge by copying their `s_*.rs` back; diff other files first.
+   `research/`. Each helper works in its own copy of the project, with the build folder hardlinked:
+   - **One copy per helper running at once, not one per group**: `work/slot1` .. `work/slotN` (N = how many
+     helpers run together, at most ~6). Make each slot once: copy the project without `target/`, renders,
+     `check/` and the narration cache, then `cp -al target work/slotK/target`. When a helper's group
+     is merged, give the slot to the next group: replace the slot's `src/` with a fresh copy of the main
+     `src/` (it now holds the merged scenes) and clear its `check/`. Keep the slot's `target/`, so the
+     next build is incremental. Delete all of `work/` once the last group is merged.
+   - **What a slot really costs**: the hardlinked files are shared with the main `target/`, so a slot
+     only adds what its own builds write. After one build that was 108 MB, and ~330 MB each after a
+     helper's full run. Explorer and most size tools count every hardlink in full, so each slot *looks*
+     like ~1.8 GB (21 per-group copies looked like 46 GB, but used ~7 GB). Measure with `du -sh work`
+     in Git Bash, which counts each file once.
+   - Don't point all helpers at one shared `CARGO_TARGET_DIR`: cargo locks the folder, so their builds
+     would queue one after another, and they would all overwrite the same `explainer` binary.
+   - Each helper edits only its `src/s_<group>.rs` and checks it as in step 7. Merge by copying their
+     `s_*.rs` back; diff other files first.
    - **Keep helpers fast.** Builds are the bottleneck: keep `[profile.release] incremental = true` +
      `codegen-units = 256` (rebuild ~50 s → ~25 s) and run at most ~4 helpers at once; give later groups
      to whoever finishes first. One group = 2 scenes of similar weight; split a quiz or a dense scene
@@ -258,6 +276,26 @@ stays monospace, copied from the source.
    an `{\an8}` tag when the top is clearly quieter. `--report` lists the moved cues; burn a few in to
    check (`ffmpeg -ss T -i v.mp4 -vf subtitles=v.srt -frames:v 1 f.png`). Players that ignore the tag
    (YouTube) show the cue at the bottom as before.
+11. **Deliver, then tidy up once the user approves.** A finished project is 3-10 GB, almost all of it build
+   leftovers. When you hand the video over, give its path, the project's size, and one line: "When you're
+   happy with it, I'll delete the build files and keep the video (frees ~N GB)." Get N from the dry run:
+   `python -I <skill>/scripts/tidy_project.py <project>`. Nothing is deleted while the user may still ask
+   for changes.
+   - **When the user approves** ("looks good", "I'm happy", "that's final"), run
+     `tidy_project.py <project> --apply` straight away and report what was freed. If they move on to
+     something else without approving or asking for changes, ask once whether the video is final.
+   - **The default (tidy)** deletes `target/`, `work/`, `check/`, `narration/cache/`, raw narration WAVs,
+     draft renders, `__pycache__` and logs. It keeps the mp4 + srt and a small rebuild kit: `src/` (with
+     `cues.rs`), `narration/*.py`, `audio/narration.wav`, `figs/`, `clips/`, `media/`, `tools/`, research
+     notes. With the kit, a later visual fix is a `cargo build` (a few minutes from cold) plus a render,
+     and no new voice. A wording change re-voices the whole script, since the take cache is gone: re-run
+     the audit.
+   - Add `--also <dir>` for this project's raw downloads that `figs/` and `clips/` were made from
+     (`media_raw/`, `source_clips/`, a paper dump): the dry run lists what's left. Never delete anything
+     outside the project folder, and never the shared template or another project.
+   - **`--video-only`** moves the mp4 + srt to the project folder and deletes everything else. Use it only
+     when the user asks for just the video. Any later change then means a rebuild from scratch.
+   - Record in the project's memory note which level was applied, so a later session knows what's left.
 
 ## Gotchas
 
@@ -290,7 +328,8 @@ stays monospace, copied from the source.
   `sys.stdout.reconfigure(encoding="utf-8", errors="replace")` (`python -I` ignores PYTHONIOENCODING).
 - Regexes with `\b` written through a bash heredoc or `python -c` can become backspace characters:
   write such files with a file-writing tool, or check for `chr(8)`.
-- **Rewording a finished video**: keep each scene's beat count and every trigger word's occurrence;
+- **Rewording a finished video**: if it was tidied (step 11), `cargo build` first and expect a full
+  re-voice. Keep each scene's beat count and every trigger word's occurrence;
   `words.py` must report 0 bad cues. Re-voice only changed lines, re-audit them, look at a strip of
   every changed scene.
 - **Subtitles without a display map**: take each line's text from the unprompted audit transcript

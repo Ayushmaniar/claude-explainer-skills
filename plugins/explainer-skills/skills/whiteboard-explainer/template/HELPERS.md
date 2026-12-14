@@ -10,7 +10,8 @@ Elements appear **exactly when the narrator says the word that names them**, are
 handwriting writes itself), and each scene is built up progressively on an empty black board.
 
 ## Where things are
-- Your work copy: `<absolute path>/work/<group>/` (a full copy of the video project). **Edit only
+- Your work copy: `<absolute path>/work/<slot>/` (a full copy of the video project, reused by the next
+  group after yours is merged). **Edit only
   `src/s_<group>.rs` in your work copy**, and in it only the functions you were given. Never edit the main
   project, nor kit.rs / objs.rs / lib.rs / cues.rs / figs.rs / math.rs. If you need a helper, write a private
   `fn` inside your own file.
@@ -77,7 +78,7 @@ handwriting writes itself), and each scene is built up progressively on an empty
 
 ## Build and check loop (bash; Git Bash on Windows)
 ```bash
-cd "<absolute path>/work/<group>"
+cd "<absolute path>/work/<slot>"
 source env.sh; export RAYON_NUM_THREADS=4
 # 1. text checks (seconds): fix everything they report before rendering any image
 cargo build --release -j 4 2>&1 | grep -E "^(error|warning)" -A 6 | head -80   # no errors, no warnings

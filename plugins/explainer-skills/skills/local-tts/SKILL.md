@@ -124,6 +124,17 @@ subtitles from those timings.
 The `whiteboard-explainer` skill's `template/narration/build_vo.py` is a full worked pipeline:
 per-line cache, retakes, silence trimming, pause shaping, word alignment and a cue table.
 
+## Clean up after yourself
+
+Takes, retakes and trial models add up to gigabytes. Keep only what the user will use.
+- **Inside a video project** the per-line cache stays until the video is approved, so changed lines
+  re-voice fast. The video skill's tidy step deletes it (whiteboard-explainer: `scripts/tidy_project.py`).
+- **A standalone job** (read this aloud, a voiceover clip): once the user accepts the result, delete the
+  per-line clip folders, retakes and scratch WAVs. Keep the final WAV/MP3 and its .srt.
+- **Model trials** (below): when a candidate is dropped, delete its weights, its venv or build folder,
+  and its Hugging Face cache entry (`~/.cache/huggingface/hub/models--<org>--<name>`), after recording the
+  result in `references/benchmarks.md`. Tell the user what was deleted and how big it was.
+
 ## Gotchas
 
 - **The CUDA DLLs must be on PATH (Windows).** CUDA 13 keeps them in `...\CUDA\v13.x\bin\x64`. Without
